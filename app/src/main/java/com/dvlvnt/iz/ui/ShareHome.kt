@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.LocationOff
@@ -127,6 +128,10 @@ fun ShareHome(onEnded: () -> Unit) {
     val locOk = remember(tick) { ShareService.hasLoc(ctx) }
 
     val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val stepsOk = remember(tick) {
+        Build.VERSION.SDK_INT < 29 || ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+    }
+    val stepsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++; ShareService.start(ctx) }
 
     val isPaused = paused > now
     val watched = now - watchedAt < 80_000
@@ -227,6 +232,15 @@ fun ShareHome(onEnded: () -> Unit) {
                     "Konum iznini “Her zaman izin ver” yaparsan paylaşım kendiliğinden devam eder", "İzin ver",
                 ) {
                     if (Build.VERSION.SDK_INT >= 29) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                }
+            }
+            if (locOk && !stepsOk) {
+                Gap(12.dp)
+                Tip(
+                    Icons.AutoMirrored.Rounded.DirectionsWalk, "Adımları say",
+                    "GPS titremesini yürüyüş sanmaz, gerçek adımları anında gösterir", "İzin ver",
+                ) {
+                    if (Build.VERSION.SDK_INT >= 29) stepsLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
                 }
             }
             if (!batOk) {

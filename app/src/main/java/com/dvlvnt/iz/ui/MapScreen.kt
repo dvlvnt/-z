@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
@@ -97,6 +99,8 @@ private fun moodOf(l: Loc?, paused: Long, stillSince: Long, sos: Boolean, bye: B
     now - l.ts > 15 * 60_000L -> Mood("Sinyal yok", C.Soft, C.Bg2, BeanArt.SLEEPY)
     l.spd >= 6.5f -> Mood("Araçta", C.Grape, Color(0xFFEDE6FF), BeanArt.HAPPY)
     l.spd >= 2.6f -> Mood("Koşuyor", C.GumD, C.GumL, BeanArt.HAPPY)
+    l.hasSteps -> if (now - l.sa < 45_000 && now - l.ts < 3 * 60_000L) Mood("Yürüyor", C.MintD, C.MintL, BeanArt.HAPPY)
+        else Mood("Duruyor", C.MintD, C.MintL, BeanArt.HAPPY)
     l.spd >= 0.7f && now - stillSince < 3 * 60_000L -> Mood("Yürüyor", C.MintD, C.MintL, BeanArt.HAPPY)
     else -> Mood("Duruyor", C.MintD, C.MintL, BeanArt.HAPPY)
 }
@@ -172,7 +176,10 @@ fun MapScreen(onUnpaired: () -> Unit, onNewCode: () -> Unit, onShowCode: () -> U
         val l = loc ?: return@LaunchedEffect
         val glide = if (lastTs == 0L) 0L else ((l.ts - lastTs) * 0.85).toLong()
         val first = beanOv.position() == null
-        beanOv.setTarget(l.lat, l.lng, glide)
+        val cur = beanOv.position()
+        val jitter = cur != null && l.hasSteps && !l.walking && l.spd < 2.6f &&
+            com.dvlvnt.iz.data.Geo.m(cur.latitude, cur.longitude, l.lat, l.lng) < maxOf(l.acc.toDouble(), 30.0)
+        if (!jitter) beanOv.setTarget(l.lat, l.lng, glide)
         lastTs = l.ts
         if (first) {
             m.controller.setZoom(16.5)
@@ -341,7 +348,7 @@ fun MapScreen(onUnpaired: () -> Unit, onNewCode: () -> Unit, onShowCode: () -> U
                     Text(sub, style = T.body.copy(color = C.Soft), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 val l = loc
-                if (l != null && paused <= now && !bye && l.spd >= 0.7f) {
+                if (l != null && paused <= now && !bye && l.spd >= 0.7f && (!l.hasSteps || l.walking || l.spd >= 2.6f)) {
                     Spacer(Modifier.width(10.dp))
                     Column(
                         Modifier.clip(RoundedCornerShape(18.dp)).background(mood.light).padding(horizontal = 12.dp, vertical = 6.dp),
@@ -355,7 +362,7 @@ fun MapScreen(onUnpaired: () -> Unit, onNewCode: () -> Unit, onShowCode: () -> U
             val l = loc
             if (l != null && !bye) {
                 Gap(12.dp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (l.bat >= 0) {
                         val low = l.bat <= 15 && !l.chg
                         Pill(
@@ -364,8 +371,9 @@ fun MapScreen(onUnpaired: () -> Unit, onNewCode: () -> Unit, onShowCode: () -> U
                         )
                     }
                     Pill(Tr.ago(l.ts, now), C.Bg, C.Ink, icon = Icons.Rounded.Schedule)
+                    if (l.hasSteps) Pill("%,d adım".format(l.stp).replace(',', '.'), C.Bg, C.Ink, icon = Icons.AutoMirrored.Rounded.DirectionsWalk)
                     if (paused <= now && (mood.title == "Duruyor") && still > 0) Pill(Tr.dur(now - still), C.Bg, C.Ink, icon = Icons.Rounded.LocationOn)
-                    else if (l.acc > 0) Pill("±${l.acc.toInt()} m", C.Bg, C.Ink, icon = Icons.Rounded.GpsFixed)
+                    else if (l.acc > 0 && !l.hasSteps) Pill("±${l.acc.toInt()} m", C.Bg, C.Ink, icon = Icons.Rounded.GpsFixed)
                 }
             }
             Gap(14.dp)

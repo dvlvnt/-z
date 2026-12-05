@@ -201,7 +201,8 @@ class WatchService : Service() {
 
         // yol
         val last = Live.trail.value.lastOrNull()
-        if (last == null || Geo.m(last.lat, last.lng, l.lat, l.lng) > 8 && l.acc < 80) {
+        val still = l.hasSteps && !l.walking && l.spd < 2.6f
+        if (last == null || !still && Geo.m(last.lat, last.lng, l.lat, l.lng) > 8 && l.acc < 80) {
             val p = Pt(l.ts, l.lat, l.lng)
             if (l.ts >= Tr.startOfDay()) {
                 Live.trail.value = Live.trail.value + p
@@ -211,7 +212,9 @@ class WatchService : Service() {
 
         // duruyor mu
         val a = anchor
-        if (a == null || l.spd > 1.2f || Geo.m(a.lat, a.lng, l.lat, l.lng) > 60) {
+        val moved = if (l.hasSteps) l.walking || l.spd > 2.6f || (a != null && Geo.m(a.lat, a.lng, l.lat, l.lng) > 150)
+        else l.spd > 1.2f || (a != null && Geo.m(a.lat, a.lng, l.lat, l.lng) > 60)
+        if (a == null || moved) {
             anchor = l
             Live.stillSince.value = l.ts
         }

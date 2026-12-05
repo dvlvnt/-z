@@ -28,16 +28,22 @@ import kotlin.math.sqrt
 data class Loc(
     val lat: Double, val lng: Double, val acc: Float, val spd: Float, val brg: Float,
     val bat: Int, val chg: Boolean, val ts: Long, val fast: Boolean = false,
+    /** Bugünkü adım (-1: adım sayar yok), son adım zamanı. */
+    val stp: Int = -1, val sa: Long = 0,
 ) {
+    val hasSteps get() = stp >= 0
+    /** Son 45 sn içinde adım atıldı mı. */
+    val walking get() = hasSteps && ts - sa < 45_000
     fun json(): JSONObject = JSONObject().put("t", "l").put("lat", lat).put("lng", lng)
         .put("acc", acc.toDouble()).put("spd", spd.toDouble()).put("brg", brg.toDouble())
-        .put("bat", bat).put("chg", chg).put("ts", ts).put("fast", fast)
+        .put("bat", bat).put("chg", chg).put("ts", ts).put("fast", fast).put("stp", stp).put("sa", sa)
 
     companion object {
         fun of(o: JSONObject) = Loc(
             o.getDouble("lat"), o.getDouble("lng"), o.optDouble("acc", 0.0).toFloat(),
             o.optDouble("spd", 0.0).toFloat(), o.optDouble("brg", 0.0).toFloat(),
             o.optInt("bat", -1), o.optBoolean("chg"), o.optLong("ts"), o.optBoolean("fast"),
+            o.optInt("stp", -1), o.optLong("sa"),
         )
     }
 }
@@ -148,6 +154,9 @@ object Store {
     var trailOn: Boolean
         get() = p.getBoolean("trail", true)
         set(v) = p.edit().putBoolean("trail", v).apply()
+
+    fun long(k: String) = p.getLong(k, 0L)
+    fun long(k: String, v: Long) = p.edit().putLong(k, v).apply()
 
     var zones: List<Zone>
         get() = runCatching {

@@ -9,6 +9,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.net.ConnectivityManager
 import android.net.Network
@@ -73,6 +77,59 @@ class ShareService : Service() {
     private var sosUntil = 0L
     private var netCb: ConnectivityManager.NetworkCallback? = null
 
+    // ---- adım sayar ----
+    private var stepsOn = false
+    private var stepsToday = -1
+    private var lastStepAt = 0L
+
+    private val stepL = object : SensorEventListener {
+        override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        override fun onSensorChanged(e: SensorEvent) {
+            when (e.sensor.type) {
+                Sensor.TYPE_STEP_DETECTOR -> onStep()
+                Sensor.TYPE_STEP_COUNTER -> onCount(e.values[0].toLong())
+            }
+        }
+    }
+
+    private fun canSteps() = Build.VERSION.SDK_INT < 29 ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+    private fun setupSteps() {
+        if (stepsOn || !canSteps()) return
+        val sm = getSystemService(SensorManager::class.java) ?: return
+        val counter = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
+        val detector = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR)
+        if (counter == null && detector == null) return
+        counter?.let { sm.registerListener(stepL, it, SensorManager.SENSOR_DELAY_NORMAL, 0) }
+        detector?.let { sm.registerListener(stepL, it, SensorManager.SENSOR_DELAY_NORMAL, 0) }
+        stepsOn = true
+        if (stepsToday < 0) stepsToday = if (Store.long("sday") == Tr.startOfDay()) Store.long("sacc").toInt() else 0
+    }
+
+    /** Sayaç telefon açıldığından beri toplamı verir; günlüğe çeviriyoruz. */
+    private fun onCount(v: Long) {
+        val day = Tr.startOfDay()
+        var base = Store.long("sbase"); var acc = Store.long("sacc"); val lastV = Store.long("slast")
+        if (Store.long("sday") != day) { Store.long("sday", day); base = v; acc = 0 }
+        else if (v < lastV) { acc += lastV - base; base = v } // telefon yeniden başlamış
+        if (base == 0L && acc == 0L && lastV == 0L) base = v
+        Store.long("sbase", base); Store.long("slast", v)
+        val today = (acc + v - base).coerceAtLeast(0)
+        Store.long("sacc", acc)
+        val before = stepsToday
+        stepsToday = today.toInt()
+        if (before in 0 until stepsToday) onStep()
+    }
+
+    private fun onStep() {
+        val t = now()
+        val idle = t - lastStepAt > 60_000
+        lastStepAt = t
+        if (!moving) { moving = true; lastMoveAt = t; reRequest() }
+        if (idle && !isPaused()) fixNow()
+    }
+
     private val cb = object : LocationCallback() {
         override fun onLocationResult(r: LocationResult) { r.lastLocation?.let { onFix(it) } }
     }
@@ -104,6 +161,7 @@ class ShareService : Service() {
             r.publish(c.t("p"), c.seal(JSONObject().put("t", "hi").put("name", Store.name).put("color", Store.color).put("ts", now())), retain = true, key = "p")
             if (isPaused()) pubPause()
             watchNet()
+            setupSteps()
             reRequest()
             ticker()
             outbox()
@@ -114,6 +172,7 @@ class ShareService : Service() {
     private fun withContext0(f: () -> Unit) = scope.launch(Dispatchers.IO) { f() }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        setupSteps()
         when (intent?.action) {
             PAUSE1H -> pause(now() + 3600_000L)
             RESUME -> resume()
@@ -175,22 +234,27 @@ class ShareService : Service() {
         if (isPaused()) return
         val t = now()
         val a = anchor
+        val spd = if (l.hasSpeed()) l.speed else 0f
         if (a == null) { anchor = l; lastMoveAt = 0L }
-        else if (a.distanceTo(l) > 60 || (l.hasSpeed() && l.speed > 1.2f && l.accuracy < 50)) {
+        else if (stepsOn) {
+            // adım sayar varsa GPS titremesine kanma: adım, araç hızı ya da büyük yer değişimi
+            if (t - lastStepAt < 45_000 || (spd > 2.6f && l.accuracy < 50) || a.distanceTo(l) > 150) { anchor = l; lastMoveAt = t }
+        } else if (a.distanceTo(l) > 60 || (spd > 1.2f && l.accuracy < 50)) {
             anchor = l; lastMoveAt = t
         }
         val wasMoving = moving
-        moving = t - lastMoveAt < 4 * 60_000L
+        moving = t - lastMoveAt < (if (stepsOn) 90_000L else 4 * 60_000L)
 
         val (bat, chg) = battery()
         val loc = Loc(
             l.latitude, l.longitude, l.accuracy, if (l.hasSpeed()) l.speed else 0f,
             if (l.hasBearing()) l.bearing else 0f, bat, chg, t, watched() || t < sosUntil,
+            if (stepsOn) stepsToday else -1, lastStepAt,
         )
         last = loc
 
         val ls = lastStored
-        if (l.accuracy < 80 && (ls == null || Geo.m(ls.lat, ls.lng, loc.lat, loc.lng) > 12 || t - ls.ts > 10 * 60_000L)) {
+        if (l.accuracy < 80 && moving && (ls == null || Geo.m(ls.lat, ls.lng, loc.lat, loc.lng) > 12 || t - ls.ts > 10 * 60_000L)) {
             val p = Pt(t, loc.lat, loc.lng)
             lastStored = p
             scope.launch(Dispatchers.IO) { Store.addPt(p) }
@@ -379,6 +443,7 @@ class ShareService : Service() {
 
     override fun onDestroy() {
         running = false
+        if (stepsOn) runCatching { getSystemService(SensorManager::class.java).unregisterListener(stepL) }
         runCatching { fused.removeLocationUpdates(cb) }
         netCb?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         relay?.stop()

@@ -28,6 +28,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsWalk
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Timeline
@@ -193,9 +194,16 @@ private fun Consent(admin: Admin, onNo: () -> Unit, onYes: () -> Unit) {
     var denied by remember { mutableStateOf(false) }
 
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onYes() }
+    val steps = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) else onYes()
+    }
     val loc = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         if (res.values.any { it }) {
-            if (Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS) else onYes()
+            when {
+                Build.VERSION.SDK_INT >= 29 -> steps.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                Build.VERSION.SDK_INT >= 33 -> notif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else -> onYes()
+            }
         } else denied = true
     }
 
@@ -217,6 +225,7 @@ private fun Consent(admin: Admin, onNo: () -> Unit, onYes: () -> Unit) {
             Line(Icons.Rounded.MyLocation, "Canlı konumun", "Hareket ederken sık, dururken seyrek gönderilir", C.Gum, C.GumL)
             Line(Icons.Rounded.Timeline, "Bugünkü yolun", "Gün içinde geçtiğin yerler", C.Grape, Color(0xFFEDE6FF))
             Line(Icons.Rounded.BatteryFull, "Pil durumun", "Pil azalınca haber alır", C.MintD, C.MintL)
+            Line(Icons.AutoMirrored.Rounded.DirectionsWalk, "Adımların", "Yürüyor mu duruyor mu, bugün kaç adım", C.SunD, C.SunL)
         }
         Gap(16.dp)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(C.SunL).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
