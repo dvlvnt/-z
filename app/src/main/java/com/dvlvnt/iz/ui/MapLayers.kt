@@ -10,7 +10,7 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import com.dvlvnt.iz.data.Pt
 import com.dvlvnt.iz.data.Zone
-import org.osmdroid.tileprovider.tilesource.XYZTileSource
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
@@ -22,7 +22,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** CARTO Voyager: yumuşak renkli, sade harita karoları. */
-val Voyager = XYZTileSource(
+val Voyager = XYTileSource(
     "Voyager", 1, 20, 256, "@2x.png",
     arrayOf(
         "https://a.basemaps.cartocdn.com/rastertiles/voyager/",

@@ -158,8 +158,8 @@ fun ShareHome(onEnded: () -> Unit) {
                     else -> BeanArt.HAPPY
                 })
                 if (isPaused) Zzz(Modifier.align(Alignment.TopEnd).padding(top = 20.dp, end = 18.dp))
-                AnimatedVisibility(
-                    watched && !isPaused, Modifier.align(Alignment.TopStart),
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = watched && !isPaused, modifier = Modifier.align(Alignment.TopStart),
                     enter = scaleIn() + fadeIn(), exit = scaleOut() + fadeOut(),
                 ) {
                     Row(
