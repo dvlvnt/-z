@@ -199,7 +199,21 @@ fun MapScreen(onUnpaired: () -> Unit, onNewCode: () -> Unit, onShowCode: () -> U
         AndroidView(
             factory = { c ->
                 MapView(c).apply {
-                    setTileSource(Voyager)
+                    setTileSource(org.osmdroid.tileprovider.tilesource.TileSourceFactory.MAPNIK)
+                    // OSM karolarını biraz yumuşat: daha az doygun, hafif leylak
+                    overlayManager.tilesOverlay.setColorFilter(
+                        android.graphics.ColorMatrixColorFilter(
+                            android.graphics.ColorMatrix().apply {
+                                setSaturation(0.72f)
+                                postConcat(android.graphics.ColorMatrix(floatArrayOf(
+                                    0.96f, 0f, 0f, 0f, 10f,
+                                    0f, 0.94f, 0f, 0f, 8f,
+                                    0f, 0f, 0.96f, 0f, 16f,
+                                    0f, 0f, 0f, 1f, 0f,
+                                )))
+                            },
+                        ),
+                    )
                     setMultiTouchControls(true)
                     zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                     isTilesScaledToDpi = true
@@ -260,6 +274,13 @@ fun MapScreen(onUnpaired: () -> Unit, onNewCode: () -> Unit, onShowCode: () -> U
             Spacer(Modifier.weight(1f))
             RoundSticker(Icons.Rounded.MoreHoriz, "Menü", { sheet = 2 })
         }
+
+        Text(
+            "© OpenStreetMap katkıcıları",
+            style = T.tiny.copy(color = C.Ink.copy(alpha = 0.6f)),
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 72.dp, end = 14.dp)
+                .clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.75f)).padding(horizontal = 6.dp, vertical = 2.dp),
+        )
 
         // sağdaki düğmeler
         Column(

@@ -10,7 +10,6 @@ import android.graphics.Typeface
 import android.os.SystemClock
 import com.dvlvnt.iz.data.Pt
 import com.dvlvnt.iz.data.Zone
-import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Overlay
@@ -20,18 +19,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-
-/** CARTO Voyager: yumuşak renkli, sade harita karoları. */
-val Voyager = XYTileSource(
-    "Voyager", 1, 20, 256, "@2x.png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://d.basemaps.cartocdn.com/rastertiles/voyager/",
-    ),
-    "© OpenStreetMap katkıcıları © CARTO",
-)
 
 private fun metersToPx(map: MapView, lat: Double, lng: Double, m: Double): Float {
     val a = Point(); val b = Point()
